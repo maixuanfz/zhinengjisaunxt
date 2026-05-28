@@ -9,3 +9,4 @@ result/
 output.jpg
 models/
 test_images/baboon.jpg
+test_videos/*.mp4

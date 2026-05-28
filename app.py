@@ -60,11 +60,16 @@ class Keypoint:
 
 
 def default_input_path() -> str:
-    """优先使用用户提供的火柴人测试图。"""
+    """优先使用用户最新提供的微信测试图片。"""
+
+    wechat_image = os.path.join("test_images", "wechat_test.png")
+    if os.path.exists(wechat_image):
+        return wechat_image
 
     stickman = os.path.join("test_images", "stickman.png")
     if os.path.exists(stickman):
         return stickman
+
     return os.path.join("test_images", "lena.jpg")
 
 
@@ -291,7 +296,7 @@ def main() -> None:
         "--input",
         "-i",
         default=default_input_path(),
-        help="输入图片路径，默认优先使用 test_images/stickman.png",
+        help="输入图片路径，默认优先使用 test_images/wechat_test.png",
     )
     parser.add_argument(
         "--output",

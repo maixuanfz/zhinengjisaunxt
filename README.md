@@ -33,14 +33,14 @@ python download_model.py
 ## 使用方法
 
 ```bash
-# 使用默认测试图片 test_images/stickman.png
+# 使用默认测试图片 test_images/wechat_test.png
 python app.py
 
 # 处理指定图片
-python app.py -i test_images/stickman.png -o result/stickman_result.jpg
+python app.py -i test_images/wechat_test.png -o result/wechat_result.jpg
 
 # 处理后弹窗显示结果
-python app.py -i test_images/stickman.png -o result/stickman_result.jpg --show
+python app.py -i test_images/wechat_test.png -o result/wechat_result.jpg --show
 ```
 
 ## 输出说明
@@ -53,5 +53,5 @@ python app.py -i test_images/stickman.png -o result/stickman_result.jpg --show
 ## 版本管理要求对应关系
 
 - `master` 分支：完成初始工程搭建和稳定功能实现；
-- 基础文件：`README.md`、`requirements.txt`、`app.py`、`test_images/stickman.png`；
+- 基础文件：`README.md`、`requirements.txt`、`app.py`、`test_images/wechat_test.png`；
 - 稳定版本标签：`v1.0.0`。

@@ -259,6 +259,17 @@ def print_keypoints(keypoints: List[Keypoint]) -> None:
         )
 
 
+def annotate_pose_frame(image, landmarker, use_fallback: bool = True):
+    """对单帧图像进行关节点识别并返回绘制后的结果帧。"""
+
+    result = detect_pose(image, landmarker)
+    keypoints = collect_main_keypoints(result, image.shape)
+    if not keypoints and use_fallback:
+        keypoints = estimate_stick_figure_keypoints(image)
+    annotated = draw_landmarks(image, result, keypoints)
+    return annotated, keypoints
+
+
 def process_image(input_path: str, output_path: str, show: bool = False) -> bool:
     """读取图片、识别人体关节点、绘制结果并保存。"""
 
@@ -272,13 +283,9 @@ def process_image(input_path: str, output_path: str, show: bool = False) -> bool
         return False
 
     with create_pose_landmarker() as landmarker:
-        result = detect_pose(image, landmarker)
-    keypoints = collect_main_keypoints(result, image.shape)
-    if not keypoints:
-        keypoints = estimate_stick_figure_keypoints(image)
+        annotated, keypoints = annotate_pose_frame(image, landmarker)
     print_keypoints(keypoints)
 
-    annotated = draw_landmarks(image, result, keypoints)
     output_dir = os.path.dirname(output_path)
     if output_dir:
         os.makedirs(output_dir, exist_ok=True)
@@ -296,19 +303,89 @@ def process_image(input_path: str, output_path: str, show: bool = False) -> bool
     return True
 
 
+def process_video(input_path: str, output_path: str, show: bool = False) -> bool:
+    """读取视频、逐帧识别人体主要关节点、叠加绘制并导出结果视频。"""
+
+    if not ensure_model():
+        return False
+
+    capture = cv2.VideoCapture(input_path)
+    if not capture.isOpened():
+        print(f"错误：无法读取视频：{input_path}")
+        return False
+
+    width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    fps = capture.get(cv2.CAP_PROP_FPS)
+    frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+    if fps <= 0:
+        fps = 25.0
+
+    output_dir = os.path.dirname(output_path)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+
+    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+    writer = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+    if not writer.isOpened():
+        capture.release()
+        print(f"错误：无法创建结果视频：{output_path}")
+        return False
+
+    print(
+        f"读取视频：{input_path}，尺寸：{width}x{height}，"
+        f"帧率：{fps:.2f}，总帧数：{frame_count}"
+    )
+
+    processed = 0
+    detected_frames = 0
+    with create_pose_landmarker() as landmarker:
+        while True:
+            ok, frame = capture.read()
+            if not ok:
+                break
+
+            annotated, keypoints = annotate_pose_frame(frame, landmarker, use_fallback=False)
+            if keypoints:
+                detected_frames += 1
+            writer.write(annotated)
+
+            processed += 1
+            if processed % 30 == 0 or processed == frame_count:
+                print(f"已处理 {processed}/{frame_count if frame_count else '?'} 帧")
+
+            if show:
+                cv2.imshow("视频人体主要关节点识别结果", annotated)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    break
+
+    capture.release()
+    writer.release()
+    if show:
+        cv2.destroyAllWindows()
+
+    print(f"视频处理完成：共处理 {processed} 帧，其中 {detected_frames} 帧检测到人体关键点。")
+    print(f"结果视频已保存：{output_path}")
+    return processed > 0
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="图片人体主要关节点识别系统")
+    parser = argparse.ArgumentParser(description="图片/视频人体主要关节点识别系统")
+    parser.add_argument(
+        "--video",
+        action="store_true",
+        help="启用视频处理模式：逐帧识别关键点并输出结果视频",
+    )
     parser.add_argument(
         "--input",
         "-i",
         default=default_input_path(),
-        help="输入图片路径，默认优先使用 test_images/wechat_test.png",
+        help="输入图片或视频路径，图片模式默认优先使用 test_images/wechat_test.png",
     )
     parser.add_argument(
         "--output",
         "-o",
-        default=os.path.join("result", "output.jpg"),
-        help="输出结果图片路径，默认 result/output.jpg",
+        help="输出结果路径，图片默认 result/output.jpg，视频默认 result/output_video.mp4",
     )
     parser.add_argument(
         "--show",
@@ -317,7 +394,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    success = process_image(args.input, args.output, args.show)
+    if args.video:
+        output = args.output or os.path.join("result", "output_video.mp4")
+        success = process_video(args.input, output, args.show)
+    else:
+        output = args.output or os.path.join("result", "output.jpg")
+        success = process_image(args.input, output, args.show)
     if not success:
         raise SystemExit(1)
 

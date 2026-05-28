@@ -1,4 +1,3 @@
-import argparse
 import os
 import urllib.request
 from dataclasses import dataclass
@@ -10,7 +9,6 @@ from mediapipe.tasks.python import vision
 from mediapipe.tasks.python.vision import PoseLandmarker, PoseLandmarkerOptions, RunningMode
 
 
-# MediaPipe Pose 共 33 个关键点。这里保留课堂实验中常用的主要关键点名称。
 POSE_LANDMARK_NAMES = {
     0: "鼻子",
     11: "左肩",
@@ -44,6 +42,7 @@ MAIN_CONNECTIONS = [
     (24, 26),
     (26, 28),
 ]
+
 MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task"
 MODEL_PATH = os.path.join("models", "pose_landmarker_full.task")
 
@@ -59,8 +58,8 @@ class Keypoint:
     visibility: float
 
 
-def default_input_path() -> str:
-    """优先使用用户最新提供的微信测试图片。"""
+def default_image_path() -> str:
+    """返回默认图片测试路径。"""
 
     wechat_image = os.path.join("test_images", "wechat_test.png")
     if os.path.exists(wechat_image):
@@ -104,7 +103,7 @@ def create_pose_landmarker():
 
 
 def detect_pose(image, landmarker):
-    """使用 MediaPipe Tasks PoseLandmarker 对单帧图像进行人体姿态估计。"""
+    """对单张图片或单帧视频进行人体姿态估计。"""
 
     rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
     mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)
@@ -139,8 +138,6 @@ def estimate_stick_figure_keypoints(image) -> List[Keypoint]:
 
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-
-    # 对白底黑线火柴人、透明底转白底截图等常见测试图进行前景分割。
     _, dark_mask = cv2.threshold(blurred, 245, 255, cv2.THRESH_BINARY_INV)
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     dark_mask = cv2.morphologyEx(dark_mask, cv2.MORPH_CLOSE, kernel, iterations=2)
@@ -150,15 +147,13 @@ def estimate_stick_figure_keypoints(image) -> List[Keypoint]:
         return []
 
     contour = max(contours, key=cv2.contourArea)
-    area = cv2.contourArea(contour)
-    if area < 20:
+    if cv2.contourArea(contour) < 20:
         return []
 
     x, y, w, h = cv2.boundingRect(contour)
     if w <= 0 or h <= 0:
         return []
 
-    # 使用人体常见比例估计主要关节点，适合火柴人测试图兜底展示。
     ratios = {
         0: (0.50, 0.08),
         11: (0.38, 0.28),
@@ -192,7 +187,7 @@ def estimate_stick_figure_keypoints(image) -> List[Keypoint]:
 
 
 def draw_landmarks(image, result, keypoints: Iterable[Keypoint]):
-    """在图片上绘制人体骨架、主要关节点和文字标签。"""
+    """在图片或视频帧上绘制人体骨架和主要关节点。"""
 
     annotated = image.copy()
     height, width = image.shape[:2]
@@ -201,7 +196,6 @@ def draw_landmarks(image, result, keypoints: Iterable[Keypoint]):
 
     if result.pose_landmarks:
         pose_landmarks = result.pose_landmarks[0]
-
         for connection in vision.PoseLandmarksConnections.POSE_LANDMARKS:
             start = pose_landmarks[connection.start]
             end = pose_landmarks[connection.end]
@@ -244,6 +238,17 @@ def draw_landmarks(image, result, keypoints: Iterable[Keypoint]):
     return annotated
 
 
+def annotate_pose_frame(image, landmarker, use_fallback: bool = True):
+    """对单帧图像进行关节点识别并返回绘制后的结果帧。"""
+
+    result = detect_pose(image, landmarker)
+    keypoints = collect_main_keypoints(result, image.shape)
+    if not keypoints and use_fallback:
+        keypoints = estimate_stick_figure_keypoints(image)
+    annotated = draw_landmarks(image, result, keypoints)
+    return annotated, keypoints
+
+
 def print_keypoints(keypoints: List[Keypoint]) -> None:
     """在控制台输出主要关节点信息。"""
 
@@ -257,152 +262,3 @@ def print_keypoints(keypoints: List[Keypoint]) -> None:
             f"  {point.index:02d} {point.name}: "
             f"({point.x}, {point.y}), visibility={point.visibility:.2f}"
         )
-
-
-def annotate_pose_frame(image, landmarker, use_fallback: bool = True):
-    """对单帧图像进行关节点识别并返回绘制后的结果帧。"""
-
-    result = detect_pose(image, landmarker)
-    keypoints = collect_main_keypoints(result, image.shape)
-    if not keypoints and use_fallback:
-        keypoints = estimate_stick_figure_keypoints(image)
-    annotated = draw_landmarks(image, result, keypoints)
-    return annotated, keypoints
-
-
-def process_image(input_path: str, output_path: str, show: bool = False) -> bool:
-    """读取图片、识别人体关节点、绘制结果并保存。"""
-
-    image = cv2.imread(input_path)
-    if image is None:
-        print(f"错误：无法读取图片：{input_path}")
-        return False
-
-    print(f"读取图片：{input_path}，尺寸：{image.shape[1]}x{image.shape[0]}")
-    if not ensure_model():
-        return False
-
-    with create_pose_landmarker() as landmarker:
-        annotated, keypoints = annotate_pose_frame(image, landmarker)
-    print_keypoints(keypoints)
-
-    output_dir = os.path.dirname(output_path)
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-    if not cv2.imwrite(output_path, annotated):
-        print(f"错误：结果图片保存失败：{output_path}")
-        return False
-
-    print(f"结果图片已保存：{output_path}")
-
-    if show:
-        cv2.imshow("人体主要关节点识别结果", annotated)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
-
-    return True
-
-
-def process_video(input_path: str, output_path: str, show: bool = False) -> bool:
-    """读取视频、逐帧识别人体主要关节点、叠加绘制并导出结果视频。"""
-
-    if not ensure_model():
-        return False
-
-    capture = cv2.VideoCapture(input_path)
-    if not capture.isOpened():
-        print(f"错误：无法读取视频：{input_path}")
-        return False
-
-    width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
-    height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
-    fps = capture.get(cv2.CAP_PROP_FPS)
-    frame_count = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
-    if fps <= 0:
-        fps = 25.0
-
-    output_dir = os.path.dirname(output_path)
-    if output_dir:
-        os.makedirs(output_dir, exist_ok=True)
-
-    fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-    writer = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
-    if not writer.isOpened():
-        capture.release()
-        print(f"错误：无法创建结果视频：{output_path}")
-        return False
-
-    print(
-        f"读取视频：{input_path}，尺寸：{width}x{height}，"
-        f"帧率：{fps:.2f}，总帧数：{frame_count}"
-    )
-
-    processed = 0
-    detected_frames = 0
-    with create_pose_landmarker() as landmarker:
-        while True:
-            ok, frame = capture.read()
-            if not ok:
-                break
-
-            annotated, keypoints = annotate_pose_frame(frame, landmarker, use_fallback=False)
-            if keypoints:
-                detected_frames += 1
-            writer.write(annotated)
-
-            processed += 1
-            if processed % 30 == 0 or processed == frame_count:
-                print(f"已处理 {processed}/{frame_count if frame_count else '?'} 帧")
-
-            if show:
-                cv2.imshow("视频人体主要关节点识别结果", annotated)
-                if cv2.waitKey(1) & 0xFF == ord("q"):
-                    break
-
-    capture.release()
-    writer.release()
-    if show:
-        cv2.destroyAllWindows()
-
-    print(f"视频处理完成：共处理 {processed} 帧，其中 {detected_frames} 帧检测到人体关键点。")
-    print(f"结果视频已保存：{output_path}")
-    return processed > 0
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="图片/视频人体主要关节点识别系统")
-    parser.add_argument(
-        "--video",
-        action="store_true",
-        help="启用视频处理模式：逐帧识别关键点并输出结果视频",
-    )
-    parser.add_argument(
-        "--input",
-        "-i",
-        default=default_input_path(),
-        help="输入图片或视频路径，图片模式默认优先使用 test_images/wechat_test.png",
-    )
-    parser.add_argument(
-        "--output",
-        "-o",
-        help="输出结果路径，图片默认 result/output.jpg，视频默认 result/output_video.mp4",
-    )
-    parser.add_argument(
-        "--show",
-        action="store_true",
-        help="处理完成后弹窗显示结果图片",
-    )
-    args = parser.parse_args()
-
-    if args.video:
-        output = args.output or os.path.join("result", "output_video.mp4")
-        success = process_video(args.input, output, args.show)
-    else:
-        output = args.output or os.path.join("result", "output.jpg")
-        success = process_image(args.input, output, args.show)
-    if not success:
-        raise SystemExit(1)
-
-
-if __name__ == "__main__":
-    main()

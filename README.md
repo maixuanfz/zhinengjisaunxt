@@ -35,24 +35,31 @@ python download_model.py
 ## 使用方法
 
 ```bash
-# 使用默认测试图片 test_images/wechat_test.png
-python app.py
+# app1.0.0：处理图片，默认使用 test_images/wechat_test.png
+python app1.0.0.py
 
-# 处理指定图片
-python app.py -i test_images/wechat_test.png -o result/wechat_result.jpg
+# app1.0.0：处理指定图片
+python app1.0.0.py -i test_images/wechat_test.png -o result/wechat_result.jpg
 
-# 处理后弹窗显示结果
-python app.py -i test_images/wechat_test.png -o result/wechat_result.jpg --show
+# app1.0.0：处理图片后弹窗显示结果
+python app1.0.0.py -i test_images/wechat_test.png -o result/wechat_result.jpg --show
 
 # 根据测试图片生成一个短测试视频
 python generate_test_video.py
 
-# 处理指定视频并导出结果视频
-python app.py --video -i test_videos/wechat_test_video.mp4 -o result/wechat_video_result.mp4
+# app1.0.1：处理指定视频并导出结果视频
+python app1.0.1.py -i test_videos/wechat_test_video.mp4 -o result/wechat_video_result.mp4
 
-# 处理视频时实时显示结果，按 q 可退出
-python app.py --video -i test_videos/wechat_test_video.mp4 -o result/wechat_video_result.mp4 --show
+# app1.0.1：处理视频时实时显示结果，按 q 可退出
+python app1.0.1.py -i test_videos/wechat_test_video.mp4 -o result/wechat_video_result.mp4 --show
 ```
+
+## 程序文件说明
+
+- `app1.0.0.py`：图片人体主要关节点识别程序；
+- `app1.0.1.py`：视频人体主要关节点识别程序；
+- `pose_utils.py`：图片和视频共用的模型下载、姿态识别、关节点绘制工具代码；
+- `generate_test_video.py`：根据测试图片生成测试视频。
 
 ## 输出说明
 
@@ -66,6 +73,6 @@ python app.py --video -i test_videos/wechat_test_video.mp4 -o result/wechat_vide
 
 - `master` 分支：保存稳定版本；
 - `feature/video-pose` 分支：开发视频关键点识别功能；
-- 基础文件：`README.md`、`requirements.txt`、`app.py`、`test_images/wechat_test.png`；
+- 基础文件：`README.md`、`requirements.txt`、`app1.0.0.py`、`app1.0.1.py`、`pose_utils.py`、`test_images/wechat_test.png`；
 - 图片稳定版本标签：`v1.0.0`；
 - 视频稳定版本标签：`v1.0.1`。

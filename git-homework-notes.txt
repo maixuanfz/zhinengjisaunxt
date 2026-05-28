@@ -1,0 +1,7 @@
+Git 基础操作作业记录
+
+仓库地址：https://github.com/maixuanfz/zhinengjisaunxt
+
+已完成操作：
+1. 使用 git clone 克隆 GitHub 远程仓库到本地。
+2. 在本地仓库中新建项目文件。

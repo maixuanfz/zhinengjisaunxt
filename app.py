@@ -91,19 +91,24 @@ def ensure_model() -> bool:
         return False
 
 
-def detect_pose(image):
-    """使用 MediaPipe Tasks PoseLandmarker 对单张图片进行人体姿态估计。"""
+def create_pose_landmarker():
+    """创建 MediaPipe Tasks PoseLandmarker 实例。"""
 
-    rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
-    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)
     options = PoseLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_path=MODEL_PATH),
         running_mode=RunningMode.IMAGE,
         num_poses=1,
         min_pose_detection_confidence=0.3,
     )
-    with PoseLandmarker.create_from_options(options) as landmarker:
-        return landmarker.detect(mp_image)
+    return PoseLandmarker.create_from_options(options)
+
+
+def detect_pose(image, landmarker):
+    """使用 MediaPipe Tasks PoseLandmarker 对单帧图像进行人体姿态估计。"""
+
+    rgb_image = cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb_image)
+    return landmarker.detect(mp_image)
 
 
 def collect_main_keypoints(result, image_shape) -> List[Keypoint]:
@@ -266,7 +271,8 @@ def process_image(input_path: str, output_path: str, show: bool = False) -> bool
     if not ensure_model():
         return False
 
-    result = detect_pose(image)
+    with create_pose_landmarker() as landmarker:
+        result = detect_pose(image, landmarker)
     keypoints = collect_main_keypoints(result, image.shape)
     if not keypoints:
         keypoints = estimate_stick_figure_keypoints(image)
